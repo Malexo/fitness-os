@@ -1,0 +1,1459 @@
+<!DOCTYPE html>
+<html lang="sk" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Fitness OS" />
+  <meta name="theme-color" content="#090d16" />
+  <title>Garmin Fitness OS — Recovery & Muscle Intelligence</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bg: '#090d16',
+            card: '#111827',
+            cardHover: '#161f33',
+            border: '#1f2937',
+            garminBlue: '#007cc3',
+            garminCyan: '#00b4d8',
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(17, 24, 39, 0.92), rgba(11, 16, 28, 0.96));
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .muscle-part {
+      cursor: pointer;
+      transition: fill 0.35s ease, filter 0.25s ease, stroke 0.25s ease, opacity 0.25s ease;
+      stroke: #090d16;
+      stroke-width: 1.5;
+    }
+
+    .muscle-part:hover {
+      filter: brightness(1.22);
+      stroke: #ffffff;
+      stroke-width: 2;
+    }
+
+    .muscle-selected {
+      stroke: #38bdf8 !important;
+      stroke-width: 2.5 !important;
+      filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.65));
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-sky-500/30">
+
+  <!-- Toast Notification Banner -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-white/10 bg-[#090d16]/85 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight text-white">GARMIN <span class="text-sky-400">FITNESS OS</span></h1>
+            <span id="connection-badge" class="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30">
+              DEMO REŽIM
+            </span>
+          </div>
+          <p id="last-sync-label" class="text-[11px] text-gray-400 hidden sm:block">Recovery & Muscle Intelligence Engine</p>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Mode Toggle -->
+        <button id="toggle-mode-btn" onclick="toggleDataMode()" class="hidden md:flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition">
+          <span id="mode-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="mode-text">Prepnúť na Live</span>
+        </button>
+
+        <!-- Refresh Data -->
+        <button onclick="refreshData()" title="Obnoviť dáta zo Supabase" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 border border-white/10 transition active:scale-95">
+          <svg id="refresh-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+
+        <!-- Quick Workout Add -->
+        <button onclick="openWorkoutModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span class="hidden sm:inline">Pridať tréning</span>
+        </button>
+
+        <!-- Supabase Config Button -->
+        <button onclick="openSettingsModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 shadow-lg shadow-sky-500/20 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Supabase</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- 1. TOP BIOMETRICS & RECOVERY MODIFIER BAR -->
+    <section aria-label="Ranné biometrické dáta">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+          Ranná Biometria & Recovery Engine (<span id="metric-date-display" class="font-mono text-gray-300">—</span>)
+        </h2>
+        <button onclick="toggleDataMode()" class="md:hidden text-xs text-sky-400 underline">
+          <span id="mobile-mode-text">Prepnúť Demo/Live</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <!-- Card 1: Sleep -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-gray-400">Spánok</span>
+            <span class="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+              </svg>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-sleep-hours" class="text-2xl sm:text-3xl font-bold font-mono text-white">—</span>
+            <span class="text-xs text-gray-400">hod</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-xs">
+            <span class="text-gray-400">Sleep Score:</span>
+            <span id="stat-sleep-score" class="font-mono font-semibold px-2 py-0.5 rounded-md bg-indigo-500/15 text-indigo-300">—</span>
+          </div>
+        </div>
+
+        <!-- Card 2: Resting HR -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-gray-400">Pokojový tep (RHR)</span>
+            <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+              </svg>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-rhr" class="text-2xl sm:text-3xl font-bold font-mono text-white">—</span>
+            <span class="text-xs text-gray-400">bpm</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-xs">
+            <span class="text-gray-400">Vs. baseline (54):</span>
+            <span id="stat-rhr-diff" class="font-mono font-semibold text-emerald-400">—</span>
+          </div>
+        </div>
+
+        <!-- Card 3: HRV & Body Battery -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-gray-400">HRV & Body Battery</span>
+            <span class="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-hrv" class="text-2xl sm:text-3xl font-bold font-mono text-white">—</span>
+            <span class="text-xs text-gray-400">ms</span>
+            <span id="stat-hrv-status" class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">—</span>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-xs">
+            <span class="text-gray-400">Body Battery Max:</span>
+            <span id="stat-bb" class="font-mono font-semibold text-sky-400">— / 100</span>
+          </div>
+        </div>
+
+        <!-- Card 4: Recovery Speed Multiplier -->
+        <div class="glass-panel rounded-2xl p-4 flex flex-col justify-between relative overflow-hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-gray-400">Rýchlosť regenerácie</span>
+            <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            </span>
+          </div>
+          <div class="mt-3 flex items-baseline gap-2">
+            <span id="stat-multiplier" class="text-2xl sm:text-3xl font-bold font-mono text-emerald-400">100%</span>
+            <span id="stat-multiplier-label" class="text-xs font-medium text-emerald-300">Optimálna</span>
+          </div>
+          <div class="mt-2 text-[11px] text-gray-400 leading-tight" id="stat-multiplier-desc">
+            Založené na spánku, HRV a RHR
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. MAIN WORKSPACE: ANATOMICAL MUSCLE HEATMAP + SELECTED MUSCLE INSPECTOR -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left / Center: Anatomical Heatmap (7 cols on lg) -->
+      <div class="lg:col-span-7 glass-panel rounded-3xl p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white">Anatomická Mapa Regenerácie</h2>
+            <p class="text-xs text-gray-400">Klikni na ľubovoľnú svalovú partiu pre detail zotavenia</p>
+          </div>
+
+          <!-- Legend -->
+          <div class="flex items-center gap-3 text-[11px] font-medium bg-black/30 px-3 py-1.5 rounded-xl border border-white/5">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#10b981]"></span>Čerstvý</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#eab308]"></span>Mierna</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#f97316]"></span>Stredná</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span>Preťažený</span>
+          </div>
+        </div>
+
+        <!-- Mobile View Switcher (Front / Back / Both) -->
+        <div class="flex sm:hidden bg-black/40 p-1 rounded-xl mb-4 border border-white/5">
+          <button onclick="setMobileBodyView('both')" id="btn-view-both" class="flex-1 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 transition">Oba pohľady</button>
+          <button onclick="setMobileBodyView('front')" id="btn-view-front" class="flex-1 py-1.5 text-xs font-semibold rounded-lg text-gray-400 transition">Predok</button>
+          <button onclick="setMobileBodyView('back')" id="btn-view-back" class="flex-1 py-1.5 text-xs font-semibold rounded-lg text-gray-400 transition">Zadok</button>
+        </div>
+
+        <!-- Dual SVG Body Canvas -->
+        <div class="grid grid-cols-2 gap-2 sm:gap-6 items-center justify-items-center py-2">
+
+          <!-- FRONT VIEW SVG -->
+          <div id="front-body-wrapper" class="w-full max-w-[230px] flex flex-col items-center">
+            <span class="text-[11px] font-mono uppercase tracking-widest text-gray-400 mb-2">Predný pohľad</span>
+            <svg viewBox="0 0 220 440" class="w-full h-auto drop-shadow-2xl select-none">
+              <!-- Base Silhouette Outline -->
+              <g fill="#1e293b" stroke="#334155" stroke-width="1.2">
+                <!-- Head & Neck -->
+                <circle cx="110" cy="34" r="20" />
+                <path d="M98,52 L122,52 L126,68 L94,68 Z" />
+                <!-- Torso Base -->
+                <path d="M68,72 L152,72 L144,155 L138,215 L82,215 L76,155 Z" />
+                <!-- Arms Base -->
+                <path d="M66,74 L44,135 L32,195 L44,200 L60,142 L74,95 Z" />
+                <path d="M154,74 L176,135 L188,195 L176,200 L160,142 L146,95 Z" />
+                <!-- Legs Base -->
+                <path d="M82,215 L74,310 L78,405 L96,405 L104,310 L108,235 L112,235 L116,310 L124,405 L142,405 L146,310 L138,215 Z" />
+              </g>
+
+              <!-- INTERACTIVE FRONT MUSCLES -->
+              <!-- Shoulders (Front/Side Delts) -->
+              <path data-muscle="shoulders" class="muscle-part" d="M68,70 C54,72 48,84 50,98 L68,94 Z" />
+              <path data-muscle="shoulders" class="muscle-part" d="M152,70 C166,72 172,84 170,98 L152,94 Z" />
+
+              <!-- Chest (Pectorals) -->
+              <path data-muscle="chest" class="muscle-part" d="M72,74 L108,76 L108,114 C92,116 76,110 71,98 Z" />
+              <path data-muscle="chest" class="muscle-part" d="M148,74 L112,76 L112,114 C128,116 144,110 149,98 Z" />
+
+              <!-- Biceps -->
+              <path data-muscle="biceps" class="muscle-part" d="M51,101 L66,100 L60,138 L45,134 Z" />
+              <path data-muscle="biceps" class="muscle-part" d="M169,101 L154,100 L160,138 L175,134 Z" />
+
+              <!-- Forearms -->
+              <path data-muscle="forearms" class="muscle-part" d="M44,138 L58,142 L44,192 L34,188 Z" />
+              <path data-muscle="forearms" class="muscle-part" d="M176,138 L162,142 L176,192 L186,188 Z" />
+
+              <!-- Abs / Core -->
+              <path data-muscle="core" class="muscle-part" d="M88,118 L132,118 L128,198 L110,208 L92,198 Z" />
+              <!-- Obliques -->
+              <path data-muscle="core" class="muscle-part" d="M75,116 L86,118 L90,194 L79,184 Z" />
+              <path data-muscle="core" class="muscle-part" d="M145,116 L134,118 L130,194 L141,184 Z" />
+
+              <!-- Quads (Quadriceps) -->
+              <path data-muscle="quads" class="muscle-part" d="M80,214 L106,222 L103,304 L77,300 Z" />
+              <path data-muscle="quads" class="muscle-part" d="M140,214 L114,222 L117,304 L143,300 Z" />
+
+              <!-- Front Calves / Tibialis -->
+              <path data-muscle="calves" class="muscle-part" d="M78,316 L99,316 L95,394 L81,394 Z" />
+              <path data-muscle="calves" class="muscle-part" d="M142,316 L121,316 L125,394 L139,394 Z" />
+            </svg>
+          </div>
+
+          <!-- BACK VIEW SVG -->
+          <div id="back-body-wrapper" class="w-full max-w-[230px] flex flex-col items-center">
+            <span class="text-[11px] font-mono uppercase tracking-widest text-gray-400 mb-2">Zadný pohľad</span>
+            <svg viewBox="0 0 220 440" class="w-full h-auto drop-shadow-2xl select-none">
+              <!-- Base Silhouette Outline -->
+              <g fill="#1e293b" stroke="#334155" stroke-width="1.2">
+                <circle cx="110" cy="34" r="20" />
+                <path d="M98,52 L122,52 L126,68 L94,68 Z" />
+                <path d="M68,72 L152,72 L144,155 L138,215 L82,215 L76,155 Z" />
+                <path d="M66,74 L44,135 L32,195 L44,200 L60,142 L74,95 Z" />
+                <path d="M154,74 L176,135 L188,195 L176,200 L160,142 L146,95 Z" />
+                <path d="M82,215 L74,310 L78,405 L96,405 L104,310 L108,235 L112,235 L116,310 L124,405 L142,405 L146,310 L138,215 Z" />
+              </g>
+
+              <!-- INTERACTIVE BACK MUSCLES -->
+              <!-- Traps & Upper Back -->
+              <path data-muscle="traps" class="muscle-part" d="M94,62 L126,62 L142,84 L110,126 L78,84 Z" />
+
+              <!-- Rear Delts -->
+              <path data-muscle="rear_delts" class="muscle-part" d="M68,70 C54,72 48,84 50,98 L70,92 Z" />
+              <path data-muscle="rear_delts" class="muscle-part" d="M152,70 C166,72 172,84 170,98 L150,92 Z" />
+
+              <!-- Lats (Latissimus Dorsi) -->
+              <path data-muscle="lats" class="muscle-part" d="M73,94 L106,128 L94,166 L77,144 Z" />
+              <path data-muscle="lats" class="muscle-part" d="M147,94 L114,128 L126,166 L143,144 Z" />
+
+              <!-- Triceps -->
+              <path data-muscle="triceps" class="muscle-part" d="M50,101 L66,100 L60,140 L44,135 Z" />
+              <path data-muscle="triceps" class="muscle-part" d="M170,101 L154,100 L160,140 L176,135 Z" />
+
+              <!-- Forearms (Back) -->
+              <path data-muscle="forearms" class="muscle-part" d="M44,139 L58,143 L44,192 L34,188 Z" />
+              <path data-muscle="forearms" class="muscle-part" d="M176,139 L162,143 L176,192 L186,188 Z" />
+
+              <!-- Lower Back (Erector Spinae) -->
+              <path data-muscle="lower_back" class="muscle-part" d="M94,142 L126,142 L128,184 L92,184 Z" />
+
+              <!-- Glutes -->
+              <path data-muscle="glutes" class="muscle-part" d="M81,186 L109,186 L109,228 C94,230 82,222 80,208 Z" />
+              <path data-muscle="glutes" class="muscle-part" d="M139,186 L111,186 L111,228 C126,230 138,222 140,208 Z" />
+
+              <!-- Hamstrings -->
+              <path data-muscle="hamstrings" class="muscle-part" d="M80,232 L106,232 L103,304 L77,300 Z" />
+              <path data-muscle="hamstrings" class="muscle-part" d="M140,232 L114,232 L117,304 L143,300 Z" />
+
+              <!-- Calves (Gastrocnemius) -->
+              <path data-muscle="calves" class="muscle-part" d="M77,314 L101,314 L96,388 L80,388 Z" />
+              <path data-muscle="calves" class="muscle-part" d="M143,314 L119,314 L124,388 L140,388 Z" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Muscle Inspector & All Muscles Readiness List (5 cols on lg) -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- Selected Muscle Inspector Card -->
+        <div class="glass-panel rounded-3xl p-5 border border-sky-500/20">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <span class="text-[11px] font-mono uppercase tracking-wider text-sky-400">Detail svalovej partie</span>
+              <h3 id="inspector-name" class="text-xl font-bold text-white mt-0.5">Prsia (Pectorals)</h3>
+            </div>
+            <div class="text-right">
+              <span id="inspector-recovery-pct" class="text-2xl font-bold font-mono text-emerald-400">100%</span>
+              <p class="text-[11px] text-gray-400">zregenerované</p>
+            </div>
+          </div>
+
+          <!-- Progress Bar -->
+          <div class="mt-4 w-full h-3 bg-black/50 rounded-full overflow-hidden p-0.5 border border-white/5">
+            <div id="inspector-bar" class="h-full rounded-full transition-all duration-500 bg-emerald-500" style="width: 100%"></div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-2 gap-3 text-xs">
+            <div class="bg-black/30 rounded-xl p-3 border border-white/5">
+              <span class="text-gray-400 block">Zostávajúci čas</span>
+              <span id="inspector-eta" class="font-mono font-semibold text-white text-sm mt-0.5 block">Plne pripravený</span>
+            </div>
+            <div class="bg-black/30 rounded-xl p-3 border border-white/5">
+              <span class="text-gray-400 block">Posledná záťaž</span>
+              <span id="inspector-last-hit" class="font-medium text-gray-200 text-sm mt-0.5 block truncate">—</span>
+            </div>
+          </div>
+
+          <!-- Manual Override Actions for Selected Muscle -->
+          <div class="mt-4 pt-4 border-t border-white/10 flex flex-wrap gap-2">
+            <button onclick="adjustMuscleFatigue(-100)" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 transition">
+              Resetovať (100% Ready)
+            </button>
+            <button onclick="adjustMuscleFatigue(45)" class="flex-1 py-2 px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 transition">
+              + Pridať únavu (45%)
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact All Muscles Readiness Grid -->
+        <div class="glass-panel rounded-3xl p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-white">Prehľad všetkých partií</h3>
+            <span class="text-[11px] text-gray-400">Zoradené podľa únavy</span>
+          </div>
+          <div id="muscles-list-container" class="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+            <!-- Dynamically populated -->
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. WORKOUTS FEED & MUSCLE MAPPING SECTION -->
+    <section class="glass-panel rounded-3xl p-5 sm:p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">Synchronizované Tréningy z Garminu</h2>
+          <p class="text-xs text-gray-400">Tréningy za posledných 5 dní automaticky ovplyvňujú únavu svalov. Klikni na <span class="text-sky-400 font-medium">Upraviť partie</span> pri ľubovoľnom tréningu.</p>
+        </div>
+        <button onclick="openWorkoutModal()" class="self-start sm:self-auto px-4 py-2 rounded-xl text-xs font-semibold bg-white/5 hover:bg-white/10 text-white border border-white/10 transition">
+          + Zalogovať manuálny tréning
+        </button>
+      </div>
+
+      <div id="workouts-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL 1: SUPABASE SETTINGS -->
+  <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 border border-white/15 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white">Pripojenie na Supabase</h3>
+        <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">✕</button>
+      </div>
+
+      <p class="text-xs text-gray-400 mb-4 leading-relaxed">
+        Zadaj svoju <strong class="text-gray-200">Project URL</strong> a verejný <strong class="text-gray-200">anon / publishable</strong> kľúč zo Supabase (<em>Project Settings → API Keys</em>). Údaje sa uložia bezpečne iba do pamäte tohto prehliadača.
+      </p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1.5">Supabase Project URL</label>
+          <input id="input-supabase-url" type="url" placeholder="https://tvoje-id.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/10 text-sm text-white font-mono focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-gray-300 mb-1.5">Supabase Anon (Public) Key</label>
+          <input id="input-supabase-key" type="password" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6..." class="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/10 text-sm text-white font-mono focus:outline-none focus:border-sky-500" />
+        </div>
+
+        <div class="flex items-center justify-between pt-2 gap-3">
+          <button onclick="clearSupabaseConfig()" class="px-3.5 py-2.5 rounded-xl text-xs font-medium text-rose-400 hover:bg-rose-500/10 border border-rose-500/20 transition">
+            Odpojiť / Reset
+          </button>
+          <div class="flex gap-2">
+            <button onclick="closeSettingsModal()" class="px-4 py-2.5 rounded-xl text-xs font-medium text-gray-300 hover:bg-white/10 transition">
+              Zrušiť
+            </button>
+            <button onclick="saveSupabaseConfig()" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+              Uložiť & Načítať dáta
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: ASSIGN / EDIT MUSCLES FOR WORKOUT (OR NEW WORKOUT) -->
+  <div id="workout-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 border border-white/15 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="workout-modal-title" class="text-lg font-bold text-white">Priradiť svalové partie</h3>
+        <button onclick="closeWorkoutModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">✕</button>
+      </div>
+
+      <!-- New Workout Fields (shown only when creating manual workout) -->
+      <div id="new-workout-fields" class="space-y-3 mb-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Názov tréningu</label>
+            <input id="new-wo-name" type="text" value="Silový tréning" class="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-sm text-white focus:outline-none focus:border-sky-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-300 mb-1">Kedy (pred koľkými hod.)</label>
+            <select id="new-wo-hours-ago" class="w-full px-3 py-2 rounded-xl bg-black/50 border border-white/10 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="0.5">Práve teraz (0.5 hod)</option>
+              <option value="4">Pred 4 hodinami</option>
+              <option value="12">Pred 12 hodinami</option>
+              <option value="24" selected>Včera (pred 24 hod)</option>
+              <option value="48">Pred 2 dňami (48 hod)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Split Templates -->
+      <div class="mb-4">
+        <span class="block text-xs font-medium text-gray-400 mb-2">Rýchle šablóny (jedným klikom):</span>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="applyMuscleTemplate('push')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25">Push (Prsia/Ramená/Triceps)</button>
+          <button type="button" onclick="applyMuscleTemplate('pull')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25">Pull (Chrbát/Biceps)</button>
+          <button type="button" onclick="applyMuscleTemplate('legs')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25">Legs (Nohy/Lýtka)</button>
+          <button type="button" onclick="applyMuscleTemplate('upper')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25">Upper Body</button>
+          <button type="button" onclick="applyMuscleTemplate('full')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30 hover:bg-purple-500/25">Full Body</button>
+        </div>
+      </div>
+
+      <!-- Muscle Checkboxes Grid -->
+      <div class="mb-5">
+        <span class="block text-xs font-medium text-gray-400 mb-2">Vyber zaťažené svaly a intenzitu:</span>
+        <div id="modal-muscle-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-white/10">
+        <button onclick="closeWorkoutModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-gray-300 hover:bg-white/10 transition">Zrušiť</button>
+        <button onclick="saveWorkoutMuscles()" class="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">Uložiť záťaž svalov</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MUSCLE DEFINITIONS & PHYSIOLOGICAL RECOVERY CONSTANTS
+    // =========================================================================
+    const MUSCLES = {
+      chest:      { name: 'Prsia (Pectorals)',        baseRecoveryHours: 60 },
+      shoulders:  { name: 'Predné/Bočné ramená',      baseRecoveryHours: 48 },
+      rear_delts: { name: 'Zadné ramená',             baseRecoveryHours: 48 },
+      biceps:     { name: 'Biceps',                   baseRecoveryHours: 44 },
+      triceps:    { name: 'Triceps',                  baseRecoveryHours: 48 },
+      forearms:   { name: 'Predlaktia',               baseRecoveryHours: 36 },
+      core:       { name: 'Brucho & Core',            baseRecoveryHours: 36 },
+      traps:      { name: 'Trapézy & Horný chrbát',   baseRecoveryHours: 54 },
+      lats:       { name: 'Široký sval chrbta (Lats)',baseRecoveryHours: 60 },
+      lower_back: { name: 'Spodný chrbát',            baseRecoveryHours: 64 },
+      glutes:     { name: 'Sedacie svaly (Glutes)',   baseRecoveryHours: 60 },
+      quads:      { name: 'Kvadricepsy',              baseRecoveryHours: 68 },
+      hamstrings: { name: 'Hamstringy',               baseRecoveryHours: 68 },
+      calves:     { name: 'Lýtka',                    baseRecoveryHours: 42 }
+    };
+
+    const TEMPLATES = {
+      push:  { chest: 90, shoulders: 75, triceps: 80, core: 25 },
+      pull:  { lats: 90, traps: 75, rear_delts: 70, biceps: 80, forearms: 50 },
+      legs:  { quads: 95, hamstrings: 85, glutes: 80, calves: 75, lower_back: 45, core: 35 },
+      upper: { chest: 75, lats: 75, shoulders: 65, traps: 55, biceps: 60, triceps: 60 },
+      full:  { quads: 70, chest: 65, lats: 65, shoulders: 55, hamstrings: 60, glutes: 60, core: 45 }
+    };
+
+    // Mapping Garmin raw exercise categories/names to muscle loads
+    const GARMIN_EXERCISE_MAP = {
+      BENCH_PRESS: { chest: 85, triceps: 55, shoulders: 50 },
+      CHEST_PRESS: { chest: 85, triceps: 55, shoulders: 45 },
+      PUSH_UP:     { chest: 70, triceps: 50, shoulders: 40, core: 30 },
+      FLY:         { chest: 75, shoulders: 35 },
+      SHOULDER_PRESS: { shoulders: 85, triceps: 55, traps: 35 },
+      LATERAL_RAISE:  { shoulders: 80, traps: 30 },
+      PULL_UP:     { lats: 85, biceps: 60, traps: 50, forearms: 45 },
+      LAT_PULLDOWN:{ lats: 85, biceps: 55, rear_delts: 40 },
+      ROW:         { lats: 80, traps: 70, rear_delts: 60, biceps: 50 },
+      DEADLIFT:    { hamstrings: 85, glutes: 85, lower_back: 85, traps: 65, forearms: 55 },
+      SQUAT:       { quads: 90, glutes: 80, hamstrings: 55, core: 45, lower_back: 40 },
+      LUNGE:       { quads: 80, glutes: 80, hamstrings: 60, calves: 40 },
+      LEG_PRESS:   { quads: 85, glutes: 65, hamstrings: 45 },
+      LEG_CURL:    { hamstrings: 85, calves: 30 },
+      CALF_RAISE:  { calves: 85 },
+      BICEPS_CURL: { biceps: 85, forearms: 40 },
+      TRICEPS_EXTENSION: { triceps: 85 },
+      PLANK:       { core: 75, shoulders: 25 },
+      CRUNCH:      { core: 80 }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let appState = {
+      mode: 'demo', // 'demo' | 'live'
+      supabaseUrl: localStorage.getItem('gfos_supabase_url') || '',
+      supabaseKey: localStorage.getItem('gfos_supabase_key') || '',
+      selectedMuscle: 'chest',
+      mobileBodyView: 'both',
+      metrics: null,
+      workouts: [],
+      // Custom user muscle overrides per activity_id stored in localStorage
+      workoutMuscleOverrides: JSON.parse(localStorage.getItem('gfos_wo_overrides') || '{}'),
+      // Manual fatigue adjustments per muscle
+      manualMuscleAdjustments: JSON.parse(localStorage.getItem('gfos_muscle_adj') || '{}'),
+      // Locally added manual workouts
+      manualWorkouts: JSON.parse(localStorage.getItem('gfos_manual_workouts') || '[]'),
+      editingWorkoutId: null
+    };
+
+    let supabaseClient = null;
+
+    // =========================================================================
+    // 3. DEMO DATA GENERATOR (Realistic baseline if Supabase is not connected)
+    // =========================================================================
+    function getDemoData() {
+      const now = new Date();
+      const todayStr = now.toISOString().slice(0, 10);
+      const yesterdayStr = new Date(now - 86400000).toISOString().slice(0, 10);
+      const twoDaysAgoStr = new Date(now - 2 * 86400000).toISOString().slice(0, 10);
+
+      return {
+        metrics: {
+          date: todayStr,
+          sleep_hours: 7.8,
+          sleep_score: 84,
+          rhr: 51,
+          hrv_status: 'BALANCED',
+          hrv_avg: 68,
+          body_battery_high: 92,
+          stress_avg: 22
+        },
+        workouts: [
+          {
+            activity_id: 900001,
+            date: todayStr,
+            hours_ago: 3.5,
+            activity_type: 'strength_training',
+            activity_name: 'Posilňovňa — Push & Core',
+            duration_minutes: 62.0,
+            avg_hr: 124,
+            calories: 460,
+            defaultMuscles: { chest: 92, shoulders: 78, triceps: 82, core: 40 }
+          },
+          {
+            activity_id: 900002,
+            date: yesterdayStr,
+            hours_ago: 26,
+            activity_type: 'running',
+            activity_name: 'Tempový beh 8.5 km',
+            duration_minutes: 43.5,
+            avg_hr: 158,
+            calories: 590,
+            defaultMuscles: { quads: 72, hamstrings: 68, calves: 84, glutes: 62, core: 35 }
+          },
+          {
+            activity_id: 900003,
+            date: twoDaysAgoStr,
+            hours_ago: 52,
+            activity_type: 'strength_training',
+            activity_name: 'Posilňovňa — Chrbát & Biceps',
+            duration_minutes: 58.0,
+            avg_hr: 118,
+            calories: 410,
+            defaultMuscles: { lats: 88, traps: 75, rear_delts: 70, biceps: 80, forearms: 55 }
+          }
+        ]
+      };
+    }
+
+    // =========================================================================
+    // 4. SUPABASE DATA FETCHING
+    // =========================================================================
+    function initSupabase() {
+      if (appState.supabaseUrl && appState.supabaseKey) {
+        try {
+          supabaseClient = window.supabase.createClient(appState.supabaseUrl, appState.supabaseKey);
+          return true;
+        } catch (e) {
+          console.error('Supabase init error:', e);
+          supabaseClient = null;
+          return false;
+        }
+      }
+      supabaseClient = null;
+      return false;
+    }
+
+    async function fetchLiveSupabaseData() {
+      if (!initSupabase()) {
+        showToast('Najprv zadaj platné Supabase URL a Anon kľúč.', 'error');
+        appState.mode = 'demo';
+        updateConnectionUI();
+        loadAndRender();
+        return;
+      }
+
+      const refreshIcon = document.getElementById('refresh-icon');
+      refreshIcon.classList.add('animate-spin');
+
+      try {
+        // 1. Fetch latest daily_metrics
+        const { data: metricsData, error: mErr } = await supabaseClient
+          .from('daily_metrics')
+          .select('*')
+          .order('date', { ascending: false })
+          .limit(2);
+
+        if (mErr) throw mErr;
+
+        // Pick today's row if it has sleep/rhr, otherwise latest row with data
+        let latestMetric = null;
+        if (metricsData && metricsData.length > 0) {
+          latestMetric = metricsData.find(r => r.sleep_hours !== null || r.rhr !== null) || metricsData[0];
+        }
+
+        // 2. Fetch workouts from last 6 days
+        const cutoffDate = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+        const { data: workoutsData, error: wErr } = await supabaseClient
+          .from('workouts')
+          .select('*')
+          .gte('date', cutoffDate)
+          .order('date', { ascending: false });
+
+        if (wErr) throw wErr;
+
+        appState.metrics = latestMetric || {
+          date: new Date().toISOString().slice(0, 10),
+          sleep_hours: null,
+          sleep_score: null,
+          rhr: null,
+          hrv_status: null,
+          hrv_avg: null,
+          body_battery_high: null
+        };
+
+        appState.workouts = (workoutsData || []).map(w => {
+          // Estimate hours ago based on date (assume workout finished around 17:00 on past days, or 4h ago if today)
+          const todayStr = new Date().toISOString().slice(0, 10);
+          let hoursAgo = 4;
+          if (w.date !== todayStr) {
+            const woDate = new Date(w.date + 'T17:00:00');
+            hoursAgo = Math.max(6, (Date.now() - woDate.getTime()) / 3600000);
+          }
+          return { ...w, hours_ago: hoursAgo };
+        });
+
+        document.getElementById('last-sync-label').textContent = `Live Supabase • Aktualizované ${new Date().toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })}`;
+        showToast('Dáta zo Supabase úspešne načítané!', 'success');
+      } catch (err) {
+        console.error('Fetch error:', err);
+        showToast(`Chyba Supabase: ${err.message}`, 'error');
+      } finally {
+        refreshIcon.classList.remove('animate-spin');
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // 5. RECOVERY ENGINE & BIOMETRIC MULTIPLIER
+    // =========================================================================
+    function calculateRecoveryMultiplier(metrics) {
+      if (!metrics) return { multiplier: 1.0, label: 'Štandardná', desc: 'Chýbajú ranné biometrické dáta' };
+
+      let score = 1.0;
+      let notes = [];
+
+      // Sleep factor
+      if (metrics.sleep_hours !== null && metrics.sleep_hours !== undefined) {
+        if (metrics.sleep_hours >= 7.8) { score += 0.08; notes.push('výborný spánok'); }
+        else if (metrics.sleep_hours < 6.0) { score -= 0.14; notes.push('krátky spánok'); }
+        else if (metrics.sleep_hours < 6.8) { score -= 0.06; }
+      }
+
+      // Sleep score factor
+      if (metrics.sleep_score !== null && metrics.sleep_score !== undefined) {
+        if (metrics.sleep_score >= 85) score += 0.05;
+        else if (metrics.sleep_score < 65) score -= 0.08;
+      }
+
+      // RHR factor (baseline 54 bpm)
+      if (metrics.rhr !== null && metrics.rhr !== undefined) {
+        const diff = metrics.rhr - 54;
+        if (diff <= -3) { score += 0.05; notes.push('nízky RHR'); }
+        else if (diff >= 5) { score -= 0.12; notes.push('zvýšený RHR'); }
+        else if (diff >= 3) { score -= 0.05; }
+      }
+
+      // HRV factor
+      if (metrics.hrv_status) {
+        const st = metrics.hrv_status.toUpperCase();
+        if (st === 'BALANCED') score += 0.04;
+        else if (st === 'LOW' || st === 'POOR' || st === 'STRAINED') { score -= 0.12; notes.push('nízke HRV'); }
+      }
+
+      score = Math.max(0.70, Math.min(1.25, score));
+      const pct = Math.round(score * 100);
+
+      let label = 'Optimálna';
+      if (pct >= 108) label = 'Zrýchlená';
+      else if (pct < 92) label = 'Spomalená';
+
+      const desc = notes.length > 0 ? `Faktory: ${notes.join(', ')}` : 'Spánok, HRV a tep v norme';
+      return { multiplier: score, pct, label, desc };
+    }
+
+    function inferWorkoutMuscles(workout) {
+      // 1. Check user custom override first
+      if (appState.workoutMuscleOverrides[workout.activity_id]) {
+        return appState.workoutMuscleOverrides[workout.activity_id];
+      }
+
+      // 2. Demo default muscles if present
+      if (workout.defaultMuscles) {
+        return workout.defaultMuscles;
+      }
+
+      const type = (workout.activity_type || '').toLowerCase();
+      const durFactor = Math.min(1.3, Math.max(0.6, (workout.duration_minutes || 45) / 45));
+
+      // 3. Strength training: parse Garmin raw_exercises if available
+      if (type === 'strength_training') {
+        if (workout.raw_exercises && workout.raw_exercises.exerciseSets) {
+          const loads = {};
+          workout.raw_exercises.exerciseSets.forEach(set => {
+            if (set.setType !== 'ACTIVE') return;
+            const cat = (set.exercises && set.exercises[0] && set.exercises[0].category) || '';
+            const mapped = GARMIN_EXERCISE_MAP[cat];
+            if (mapped) {
+              Object.entries(mapped).forEach(([m, val]) => {
+                loads[m] = Math.min(100, (loads[m] || 0) + val * 0.35);
+              });
+            }
+          });
+          if (Object.keys(loads).length > 0) return loads;
+        }
+        // Fallback if Garmin didn't recognize specific exercises: moderate Upper/Full stimulus until user clicks "Upraviť partie"
+        return { chest: 55, lats: 55, shoulders: 50, biceps: 45, triceps: 45, core: 35 };
+      }
+
+      // 4. Running
+      if (type.includes('running')) {
+        return {
+          calves: Math.min(95, Math.round(75 * durFactor)),
+          quads: Math.min(95, Math.round(68 * durFactor)),
+          hamstrings: Math.min(95, Math.round(65 * durFactor)),
+          glutes: Math.min(90, Math.round(58 * durFactor)),
+          core: Math.min(70, Math.round(32 * durFactor))
+        };
+      }
+
+      // 5. Swimming
+      if (type.includes('swimming')) {
+        return {
+          lats: Math.min(95, Math.round(72 * durFactor)),
+          shoulders: Math.min(95, Math.round(70 * durFactor)),
+          triceps: Math.min(85, Math.round(55 * durFactor)),
+          chest: Math.min(80, Math.round(48 * durFactor)),
+          core: Math.min(80, Math.round(45 * durFactor))
+        };
+      }
+
+      // 6. Cycling
+      if (type.includes('cycling')) {
+        return {
+          quads: Math.min(95, Math.round(80 * durFactor)),
+          glutes: Math.min(90, Math.round(65 * durFactor)),
+          calves: Math.min(85, Math.round(55 * durFactor)),
+          hamstrings: Math.min(75, Math.round(45 * durFactor))
+        };
+      }
+
+      // 7. Walking / Hiking / Cardio
+      return {
+        calves: Math.min(70, Math.round(45 * durFactor)),
+        quads: Math.min(70, Math.round(40 * durFactor)),
+        glutes: Math.min(65, Math.round(38 * durFactor))
+      };
+    }
+
+    function computeMuscleStates() {
+      const { multiplier } = calculateRecoveryMultiplier(appState.metrics);
+      const allWorkouts = [...appState.workouts, ...appState.manualWorkouts];
+
+      const muscleState = {};
+      Object.keys(MUSCLES).forEach(mKey => {
+        muscleState[mKey] = {
+          key: mKey,
+          name: MUSCLES[mKey].name,
+          fatigue: 0,
+          recoveryPct: 100,
+          hoursRemaining: 0,
+          lastWorkoutName: 'Žiadna nedávna záťaž'
+        };
+      });
+
+      allWorkouts.forEach(wo => {
+        const loads = inferWorkoutMuscles(wo);
+        const hoursAgo = wo.hours_ago !== undefined ? wo.hours_ago : 12;
+
+        Object.entries(loads).forEach(([mKey, initialLoad]) => {
+          if (!muscleState[mKey]) return;
+          const baseHours = MUSCLES[mKey].baseRecoveryHours;
+          // Effective recovery speed adjusted by morning biometrics
+          const effectiveRecoveryHours = baseHours / multiplier;
+          const recoveredFraction = hoursAgo / effectiveRecoveryHours;
+          const remainingFatigue = Math.max(0, initialLoad * (1 - recoveredFraction));
+
+          if (remainingFatigue > 1) {
+            muscleState[mKey].fatigue = Math.min(100, muscleState[mKey].fatigue + remainingFatigue);
+            const hrsLeft = Math.max(0, effectiveRecoveryHours * (muscleState[mKey].fatigue / 100));
+            if (hrsLeft > muscleState[mKey].hoursRemaining) {
+              muscleState[mKey].hoursRemaining = Math.round(hrsLeft);
+              muscleState[mKey].lastWorkoutName = `${wo.activity_name || wo.activity_type} (${wo.date})`;
+            }
+          }
+        });
+      });
+
+      // Apply manual user adjustments
+      Object.entries(appState.manualMuscleAdjustments).forEach(([mKey, adj]) => {
+        if (!muscleState[mKey]) return;
+        muscleState[mKey].fatigue = Math.max(0, Math.min(100, muscleState[mKey].fatigue + adj));
+        if (muscleState[mKey].fatigue === 0) {
+          muscleState[mKey].hoursRemaining = 0;
+        } else {
+          muscleState[mKey].hoursRemaining = Math.round((MUSCLES[mKey].baseRecoveryHours / multiplier) * (muscleState[mKey].fatigue / 100));
+        }
+      });
+
+      // Compute final recovery percentage
+      Object.values(muscleState).forEach(m => {
+        m.fatigue = Math.round(m.fatigue);
+        m.recoveryPct = Math.max(0, 100 - m.fatigue);
+      });
+
+      return muscleState;
+    }
+
+    function getFatigueColor(fatigue) {
+      if (fatigue <= 5)  return '#10b981'; // Emerald Green (Fresh)
+      if (fatigue <= 35) return '#eab308'; // Yellow-Lime (Light fatigue)
+      if (fatigue <= 70) return '#f97316'; // Orange (Moderate fatigue)
+      return '#ef4444';                    // Red (High fatigue)
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING
+    // =========================================================================
+    function renderAll() {
+      renderMetrics();
+      const muscleStates = computeMuscleStates();
+      renderBodySVG(muscleStates);
+      renderMuscleInspector(muscleStates[appState.selectedMuscle]);
+      renderMusclesList(muscleStates);
+      renderWorkoutsList();
+    }
+
+    function renderMetrics() {
+      const m = appState.metrics || {};
+      document.getElementById('metric-date-display').textContent = m.date || 'Dnes';
+
+      // Sleep
+      document.getElementById('stat-sleep-hours').textContent = m.sleep_hours != null ? Number(m.sleep_hours).toFixed(1) : '—';
+      document.getElementById('stat-sleep-score').textContent = m.sleep_score != null ? `${m.sleep_score} / 100` : 'Bez dát';
+
+      // RHR
+      document.getElementById('stat-rhr').textContent = m.rhr != null ? m.rhr : '—';
+      const rhrDiffEl = document.getElementById('stat-rhr-diff');
+      if (m.rhr != null) {
+        const diff = m.rhr - 54;
+        rhrDiffEl.textContent = diff === 0 ? '0 bpm (Baseline)' : `${diff > 0 ? '+' : ''}${diff} bpm`;
+        rhrDiffEl.className = `font-mono font-semibold ${diff <= 1 ? 'text-emerald-400' : 'text-amber-400'}`;
+      } else {
+        rhrDiffEl.textContent = '—';
+      }
+
+      // HRV & BB
+      document.getElementById('stat-hrv').textContent = m.hrv_avg != null ? m.hrv_avg : '—';
+      document.getElementById('stat-hrv-status').textContent = m.hrv_status || 'N/A';
+      document.getElementById('stat-bb').textContent = m.body_battery_high != null ? `${m.body_battery_high} / 100` : '— / 100';
+
+      // Multiplier
+      const mult = calculateRecoveryMultiplier(m);
+      const multEl = document.getElementById('stat-multiplier');
+      multEl.textContent = `${mult.pct}%`;
+      multEl.className = `text-2xl sm:text-3xl font-bold font-mono ${mult.pct >= 105 ? 'text-emerald-400' : mult.pct < 95 ? 'text-amber-400' : 'text-sky-400'}`;
+      document.getElementById('stat-multiplier-label').textContent = mult.label;
+      document.getElementById('stat-multiplier-desc').textContent = mult.desc;
+    }
+
+    function renderBodySVG(muscleStates) {
+      document.querySelectorAll('.muscle-part').forEach(el => {
+        const mKey = el.getAttribute('data-muscle');
+        const state = muscleStates[mKey];
+        if (!state) return;
+
+        el.style.fill = getFatigueColor(state.fatigue);
+
+        if (mKey === appState.selectedMuscle) {
+          el.classList.add('muscle-selected');
+        } else {
+          el.classList.remove('muscle-selected');
+        }
+      });
+    }
+
+    function renderMuscleInspector(mState) {
+      if (!mState) return;
+      const color = getFatigueColor(mState.fatigue);
+
+      document.getElementById('inspector-name').textContent = mState.name;
+      const pctEl = document.getElementById('inspector-recovery-pct');
+      pctEl.textContent = `${mState.recoveryPct}%`;
+      pctEl.style.color = color;
+
+      const barEl = document.getElementById('inspector-bar');
+      barEl.style.width = `${mState.recoveryPct}%`;
+      barEl.style.backgroundColor = color;
+
+      document.getElementById('inspector-eta').textContent =
+        mState.hoursRemaining > 0 ? `~ ${mState.hoursRemaining} hodín` : 'Plne pripravený';
+      document.getElementById('inspector-last-hit').textContent = mState.lastWorkoutName;
+    }
+
+    function renderMusclesList(muscleStates) {
+      const container = document.getElementById('muscles-list-container');
+      const sorted = Object.values(muscleStates).sort((a, b) => b.fatigue - a.fatigue);
+
+      container.innerHTML = sorted.map(m => {
+        const color = getFatigueColor(m.fatigue);
+        const isSelected = m.key === appState.selectedMuscle;
+        return `
+          <button onclick="selectMuscle('${m.key}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-left transition ${isSelected ? 'bg-sky-500/15 border border-sky-500/40' : 'bg-black/25 hover:bg-white/5 border border-transparent'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+              <span class="text-xs font-medium text-gray-200 truncate">${m.name}</span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="w-16 h-1.5 bg-black/50 rounded-full overflow-hidden">
+                <div class="h-full rounded-full" style="width: ${m.recoveryPct}%; background-color: ${color}"></div>
+              </div>
+              <span class="text-xs font-mono font-semibold w-9 text-right" style="color: ${color}">${m.recoveryPct}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderWorkoutsList() {
+      const container = document.getElementById('workouts-list');
+      const allWorkouts = [...appState.manualWorkouts, ...appState.workouts];
+
+      if (allWorkouts.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full text-center py-8 text-gray-400 text-sm bg-black/20 rounded-2xl border border-white/5">
+            Žiadne tréningy za posledných 6 dní. Pridaj tréning manuálne alebo obnov dáta zo Supabase.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = allWorkouts.map(wo => {
+        const loads = inferWorkoutMuscles(wo);
+        const muscleBadges = Object.entries(loads)
+          .filter(([, val]) => val > 20)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([k]) => `<span class="text-[10px] px-2 py-0.5 rounded-md bg-white/5 text-gray-300 border border-white/10">${MUSCLES[k]?.name.split(' ')[0] || k}</span>`)
+          .join('');
+
+        const icon = getActivityIcon(wo.activity_type);
+
+        return `
+          <div class="bg-black/35 rounded-2xl p-4 border border-white/10 flex flex-col justify-between hover:border-white/20 transition">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0">
+                    ${icon}
+                  </div>
+                  <div>
+                    <h4 class="text-sm font-bold text-white leading-snug">${wo.activity_name || wo.activity_type}</h4>
+                    <span class="text-[11px] font-mono text-gray-400">${wo.date}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="mt-3 grid grid-cols-3 gap-2 text-center bg-black/30 rounded-xl p-2 border border-white/5">
+                <div>
+                  <span class="text-[10px] text-gray-400 block">Čas</span>
+                  <span class="text-xs font-mono font-semibold text-white">${wo.duration_minutes || '—'} min</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-gray-400 block">Priem. tep</span>
+                  <span class="text-xs font-mono font-semibold text-rose-400">${wo.avg_hr || '—'} bpm</span>
+                </div>
+                <div>
+                  <span class="text-[10px] text-gray-400 block">Kalórie</span>
+                  <span class="text-xs font-mono font-semibold text-amber-400">${wo.calories || '—'} kcal</span>
+                </div>
+              </div>
+
+              <div class="mt-3 flex flex-wrap gap-1.5">
+                ${muscleBadges}
+              </div>
+            </div>
+
+            <button onclick="openEditWorkoutMuscles('${wo.activity_id}')" class="mt-4 w-full py-2 px-3 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/25 transition">
+              Upraviť svalové partie
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getActivityIcon(type) {
+      const t = (type || '').toLowerCase();
+      if (t.includes('running')) {
+        return `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`;
+      }
+      if (t.includes('swimming')) {
+        return `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M3 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/></svg>`;
+      }
+      return `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 8h2v8H4V8zm14 0h2v8h-2V8zM2 10h2v4H2v-4zm18 0h2v4h-2v-4zM6 11h12v2H6v-2z"/></svg>`;
+    }
+
+    // =========================================================================
+    // 7. INTERACTIONS & MODALS
+    // =========================================================================
+    function selectMuscle(mKey) {
+      appState.selectedMuscle = mKey;
+      renderAll();
+    }
+
+    function adjustMuscleFatigue(delta) {
+      const mKey = appState.selectedMuscle;
+      if (delta === -100) {
+        // Set adjustment negative enough to zero out current fatigue
+        const current = computeMuscleStates()[mKey].fatigue;
+        appState.manualMuscleAdjustments[mKey] = (appState.manualMuscleAdjustments[mKey] || 0) - current;
+        showToast(`${MUSCLES[mKey].name} označené ako 100% zregenerované.`, 'success');
+      } else {
+        appState.manualMuscleAdjustments[mKey] = (appState.manualMuscleAdjustments[mKey] || 0) + delta;
+        showToast(`Pridaná únava pre ${MUSCLES[mKey].name}.`, 'info');
+      }
+      localStorage.setItem('gfos_muscle_adj', JSON.stringify(appState.manualMuscleAdjustments));
+      renderAll();
+    }
+
+    function setMobileBodyView(view) {
+      appState.mobileBodyView = view;
+      const frontWrap = document.getElementById('front-body-wrapper');
+      const backWrap = document.getElementById('back-body-wrapper');
+      const parentGrid = frontWrap.parentElement;
+
+      ['both', 'front', 'back'].forEach(v => {
+        const btn = document.getElementById(`btn-view-${v}`);
+        if (v === view) {
+          btn.className = 'flex-1 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 transition';
+        } else {
+          btn.className = 'flex-1 py-1.5 text-xs font-semibold rounded-lg text-gray-400 transition';
+        }
+      });
+
+      if (view === 'both') {
+        parentGrid.classList.remove('grid-cols-1');
+        parentGrid.classList.add('grid-cols-2');
+        frontWrap.classList.remove('hidden');
+        backWrap.classList.remove('hidden');
+      } else if (view === 'front') {
+        parentGrid.classList.remove('grid-cols-2');
+        parentGrid.classList.add('grid-cols-1');
+        frontWrap.classList.remove('hidden');
+        backWrap.classList.add('hidden');
+      } else {
+        parentGrid.classList.remove('grid-cols-2');
+        parentGrid.classList.add('grid-cols-1');
+        frontWrap.classList.add('hidden');
+        backWrap.classList.remove('hidden');
+      }
+    }
+
+    // Settings Modal
+    function openSettingsModal() {
+      document.getElementById('input-supabase-url').value = appState.supabaseUrl;
+      document.getElementById('input-supabase-key').value = appState.supabaseKey;
+      const modal = document.getElementById('settings-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById('settings-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveSupabaseConfig() {
+      const url = document.getElementById('input-supabase-url').value.trim().replace(/\/+$/, '');
+      const key = document.getElementById('input-supabase-key').value.trim();
+
+      if (!url || !key) {
+        showToast('Vyplň prosím URL aj Anon kľúč.', 'error');
+        return;
+      }
+
+      appState.supabaseUrl = url;
+      appState.supabaseKey = key;
+      appState.mode = 'live';
+
+      localStorage.setItem('gfos_supabase_url', url);
+      localStorage.setItem('gfos_supabase_key', key);
+
+      closeSettingsModal();
+      updateConnectionUI();
+      fetchLiveSupabaseData();
+    }
+
+    function clearSupabaseConfig() {
+      localStorage.removeItem('gfos_supabase_url');
+      localStorage.removeItem('gfos_supabase_key');
+      appState.supabaseUrl = '';
+      appState.supabaseKey = '';
+      appState.mode = 'demo';
+      closeSettingsModal();
+      updateConnectionUI();
+      loadAndRender();
+      showToast('Supabase odpojené. Prepnuté do Demo režimu.', 'info');
+    }
+
+    function toggleDataMode() {
+      if (appState.mode === 'demo') {
+        if (!appState.supabaseUrl || !appState.supabaseKey) {
+          openSettingsModal();
+          return;
+        }
+        appState.mode = 'live';
+      } else {
+        appState.mode = 'demo';
+      }
+      updateConnectionUI();
+      loadAndRender();
+    }
+
+    function refreshData() {
+      if (appState.mode === 'live') {
+        fetchLiveSupabaseData();
+      } else {
+        loadAndRender();
+        showToast('Demo dáta obnovené.', 'info');
+      }
+    }
+
+    function updateConnectionUI() {
+      const badge = document.getElementById('connection-badge');
+      const modeDot = document.getElementById('mode-dot');
+      const modeText = document.getElementById('mode-text');
+
+      if (appState.mode === 'live') {
+        badge.textContent = 'LIVE SUPABASE';
+        badge.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+        modeDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        modeText.textContent = 'Prepnúť na Demo';
+      } else {
+        badge.textContent = 'DEMO REŽIM';
+        badge.className = 'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30';
+        modeDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        modeText.textContent = 'Prepnúť na Live';
+      }
+    }
+
+    // Workout Muscle Editor / Logger Modal
+    function buildModalMuscleGrid(selectedLoads = {}) {
+      const grid = document.getElementById('modal-muscle-grid');
+      grid.innerHTML = Object.entries(MUSCLES).map(([mKey, info]) => {
+        const val = selectedLoads[mKey] || 0;
+        const checked = val > 0;
+        return `
+          <label class="flex items-center justify-between p-2.5 rounded-xl bg-black/40 border ${checked ? 'border-sky-500/50 bg-sky-500/10' : 'border-white/10'} cursor-pointer select-none transition">
+            <div class="flex items-center gap-2 min-w-0">
+              <input type="checkbox" data-mkey="${mKey}" ${checked ? 'checked' : ''} onchange="toggleModalMuscleCheckbox(this)" class="rounded text-sky-500 bg-gray-800 border-gray-600 focus:ring-0" />
+              <span class="text-xs text-gray-200 truncate">${info.name.split(' ')[0]}</span>
+            </div>
+            <span class="text-[11px] font-mono text-sky-400" id="lbl-load-${mKey}">${checked ? val + '%' : ''}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleModalMuscleCheckbox(cb) {
+      const mKey = cb.getAttribute('data-mkey');
+      const lbl = document.getElementById(`lbl-load-${mKey}`);
+      const parent = cb.closest('label');
+      if (cb.checked) {
+        lbl.textContent = '80%';
+        parent.classList.add('border-sky-500/50', 'bg-sky-500/10');
+        parent.classList.remove('border-white/10');
+      } else {
+        lbl.textContent = '';
+        parent.classList.remove('border-sky-500/50', 'bg-sky-500/10');
+        parent.classList.add('border-white/10');
+      }
+    }
+
+    function applyMuscleTemplate(tplName) {
+      const loads = TEMPLATES[tplName] || {};
+      buildModalMuscleGrid(loads);
+    }
+
+    function openWorkoutModal() {
+      appState.editingWorkoutId = null;
+      document.getElementById('workout-modal-title').textContent = 'Zalogovať silový tréning';
+      document.getElementById('new-workout-fields').classList.remove('hidden');
+      buildModalMuscleGrid(TEMPLATES.push);
+      const modal = document.getElementById('workout-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function openEditWorkoutMuscles(activityId) {
+      appState.editingWorkoutId = String(activityId);
+      const all = [...appState.manualWorkouts, ...appState.workouts];
+      const wo = all.find(w => String(w.activity_id) === String(activityId));
+
+      document.getElementById('workout-modal-title').textContent = `Partie: ${wo ? (wo.activity_name || wo.activity_type) : 'Tréning'}`;
+      document.getElementById('new-workout-fields').classList.add('hidden');
+
+      const currentLoads = wo ? inferWorkoutMuscles(wo) : {};
+      buildModalMuscleGrid(currentLoads);
+
+      const modal = document.getElementById('workout-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeWorkoutModal() {
+      const modal = document.getElementById('workout-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveWorkoutMuscles() {
+      const newLoads = {};
+      document.querySelectorAll('#modal-muscle-grid input[type="checkbox"]').forEach(cb => {
+        if (cb.checked) {
+          const mKey = cb.getAttribute('data-mkey');
+          const lblText = document.getElementById(`lbl-load-${mKey}`).textContent;
+          const pct = parseInt(lblText) || 80;
+          newLoads[mKey] = pct;
+        }
+      });
+
+      if (appState.editingWorkoutId) {
+        // Save override for existing Garmin/Demo workout
+        appState.workoutMuscleOverrides[appState.editingWorkoutId] = newLoads;
+        localStorage.setItem('gfos_wo_overrides', JSON.stringify(appState.workoutMuscleOverrides));
+        showToast('Svalové partie pre tréning boli uložené.', 'success');
+      } else {
+        // Create new manual workout
+        const name = document.getElementById('new-wo-name').value.trim() || 'Silový tréning';
+        const hoursAgo = parseFloat(document.getElementById('new-wo-hours-ago').value) || 1;
+        const dateStr = new Date(Date.now() - hoursAgo * 3600000).toISOString().slice(0, 10);
+
+        const newWo = {
+          activity_id: 'manual_' + Date.now(),
+          date: dateStr,
+          hours_ago: hoursAgo,
+          activity_type: 'strength_training',
+          activity_name: name,
+          duration_minutes: 60,
+          avg_hr: 125,
+          calories: 450,
+          defaultMuscles: newLoads
+        };
+
+        appState.manualWorkouts.unshift(newWo);
+        localStorage.setItem('gfos_manual_workouts', JSON.stringify(appState.manualWorkouts));
+        showToast('Nový tréning bol pridaný do výpočtu regenerácie.', 'success');
+      }
+
+      closeWorkoutModal();
+      renderAll();
+    }
+
+    // Toast Helper
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        info: 'bg-slate-900/95 border-sky-500/40 text-sky-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 8. INITIALIZATION
+    // =========================================================================
+    function loadAndRender() {
+      if (appState.mode === 'live' && appState.supabaseUrl && appState.supabaseKey) {
+        fetchLiveSupabaseData();
+      } else {
+        const demo = getDemoData();
+        appState.metrics = demo.metrics;
+        appState.workouts = demo.workouts;
+        document.getElementById('last-sync-label').textContent = 'Ukážkové dáta • Klikni na Supabase pre pripojenie';
+        renderAll();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // Attach click events to all SVG muscles
+      document.querySelectorAll('.muscle-part').forEach(el => {
+        el.addEventListener('click', () => {
+          const mKey = el.getAttribute('data-muscle');
+          if (mKey) selectMuscle(mKey);
+        });
+      });
+
+      // Auto-switch to live if credentials exist in localStorage
+      if (appState.supabaseUrl && appState.supabaseKey) {
+        appState.mode = 'live';
+      }
+
+      updateConnectionUI();
+      loadAndRender();
+    });
+  </script>
+</body>
+</html>
